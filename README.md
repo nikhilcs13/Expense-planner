@@ -28,7 +28,7 @@ SpendWise is a student budgeting app built with Next.js App Router, React, Tailw
 
 2. Copy `.env.example` to `.env.local` and fill in the web app values from Firebase Console → Project settings → Your apps. `NEXT_PUBLIC_FIREBASE_DATABASE_URL` is the Realtime Database URL.
 
-3. Add `GEMINI_API_KEY` from Google AI Studio to `.env.local`. This key must remain server-only. `GEMINI_MODEL` is optional and defaults to `gemini-2.5-flash`.
+3. Add `GEMINI_API_KEY` from Google AI Studio to `.env.local`. This key must remain server-only. `GEMINI_MODEL` is optional and defaults to `gemini-3.5-flash-lite`.
 
 4. Publish `database.rules.json` to the Firebase Realtime Database. The rules restrict access to each signed-in user's own `users/{uid}` record.
 

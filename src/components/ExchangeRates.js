@@ -11,7 +11,10 @@ export default function ExchangeRates({ balance = 0 }) {
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`https://api.frankfurter.app/latest?from=${encodeURIComponent(currency)}`, { signal: controller.signal })
+    fetch(
+      `https://api.frankfurter.dev/v1/latest?base=${encodeURIComponent(currency)}`,
+      { signal: controller.signal },
+    )
       .then((response) => {
         if (!response.ok) throw new Error("Exchange rates are temporarily unavailable.");
         return response.json();

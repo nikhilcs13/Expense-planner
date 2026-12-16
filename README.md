@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+﻿# SpendWise – Student Expense Tracking and Budget Management
 
-## Getting Started
+SpendWise helps students record daily transactions, understand spending patterns, and plan monthly budgets with a clean, responsive dashboard.
 
-First, run the development server:
+## Problem statement
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Small day-to-day purchases can add up, while students often lack a simple way to see where their money goes. SpendWise brings transaction tracking, budgeting, and visual summaries together in one frontend application.
+
+## Objectives
+
+- Record income and expenses with categories and dates.
+- See balance, income, expenses, and savings at a glance.
+- Set overall and category budgets and monitor utilization.
+- Explore transactions and spending patterns through filters and visual summaries.
+
+## Features
+
+- Dashboard with dynamic totals, recent transactions, category breakdown, and monthly cash flow.
+- Transaction creation, editing, deletion, search, filtering, date range, and sort controls.
+- Editable monthly total and category budgets, with 80% and exceeded-budget warnings.
+- Analytics for income, expenses, category distribution, spending trend, and savings rate.
+- Settings for opening balance, currency, restoring sample data, and clearing transactions.
+- Responsive sidebar and mobile navigation.
+
+## Technology stack
+
+Next.js App Router, React, JavaScript, and Tailwind CSS. Charts are built from HTML elements and Tailwind classes; no chart package is used.
+
+## Project structure
+
+```text
+src/
+  app/
+    analytics/page.js
+    budgets/page.js
+    settings/page.js
+    transactions/page.js
+    globals.css
+    layout.js
+    page.js
+  components/Workspace.js
+  context/ExpenseContext.js
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Installation and running
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+Node.js and npm are required. Dependencies are included in the project lockfile.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+```
 
-## Learn More
+Open http://localhost:3000. To create and serve a production build, run:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run build
+npm start
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Screenshots
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Add screenshots of the dashboard, transactions, budgets, and analytics pages here after running the application.
 
-## Deploy on Vercel
+## Limitations
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+This is a frontend-only application with temporary in-memory data and no database, backend, authentication, or persistent storage. Refreshing the page restores the demonstration state. Charts use recorded sample data and are intended for a mini-project demonstration.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Future enhancements
+
+- Optional local export/import for user-owned backups.
+- Additional date-period comparisons and recurring transaction helpers.
+- Accessibility review and automated interaction coverage.

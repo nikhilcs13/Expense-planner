@@ -346,8 +346,40 @@ function MonthlyBars({ rows, currency }) {
     </div>
   );
 }
+const moneyActivity = [
+  { id: "p1", person: "Maya Patel", direction: "received", amount: 850, date: "Today", note: "Lunch yesterday" },
+  { id: "p2", person: "Rohan Mehta", direction: "sent", amount: 420, date: "Yesterday", note: "Movie tickets" },
+  { id: "p3", person: "Ananya Shah", direction: "received", amount: 1200, date: "Nov 18", note: "Shared cab" },
+];
+function MessageModal({ person, onClose }) {
+  const [message, setMessage] = useState("");
+  const [sent, setSent] = useState(false);
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="mb-4 flex items-center justify-between"><h2 className="text-xl font-bold">Text {person}</h2><button onClick={onClose} className="text-2xl text-slate-400" aria-label="Close">×</button></div>
+        {sent ? <p className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-700">Message saved in this demo. Connect a messaging service to deliver texts.</p> : <><label className="text-sm font-medium text-slate-600">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} className="mt-2 w-full rounded-xl border border-slate-200 p-3" placeholder={`Write a message to ${person}…`} /></label><div className="mt-5 flex justify-end gap-2"><Button secondary onClick={onClose}>Cancel</Button><Button onClick={() => message.trim() && setSent(true)}>Send text</Button></div></>}
+      </div>
+    </div>
+  );
+}
+function SendMoneySection({ onSendBack }) {
+  const { currency } = useExpenses();
+  const [messaging, setMessaging] = useState(null);
+  return <>
+    <Card className="xl:col-span-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold text-slate-900">Send money</h2><p className="mt-1 text-xs text-slate-400">Recent money sent and received</p></div><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">Recent activity</span></div>
+      <div className="divide-y divide-slate-100">{moneyActivity.map((item) => <div key={item.id} className="flex flex-wrap items-center gap-3 py-3"><span className={`grid h-10 w-10 place-items-center rounded-full text-sm font-bold ${item.direction === "received" ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700"}`}>{item.person.split(" ").map((part) => part[0]).join("")}</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-slate-800">{item.person} <span className="font-normal text-slate-400">{item.direction === "received" ? "sent you money" : "you sent money"}</span></p><p className="text-xs text-slate-400">{item.note} · {item.date}</p></div><span className={`text-sm font-bold ${item.direction === "received" ? "text-emerald-600" : "text-slate-700"}`}>{item.direction === "received" ? "+" : "−"}{money(item.amount, currency)}</span><div className="flex gap-2"><Button secondary onClick={() => item.direction === "received" ? onSendBack(item) : setMessaging(item.person)}>{item.direction === "received" ? "Send back" : "Send again"}</Button><button onClick={() => setMessaging(item.person)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Text</button></div></div>)}</div>
+    </Card>{messaging && <MessageModal person={messaging} onClose={() => setMessaging(null)} />}
+  </>;
+}
 function Dashboard({ openForm }) {
-  const { transactions, budgets, currency, opening } = useExpenses();
+  const { transactions, budgets, currency, opening, setTransactions } = useExpenses();
+  function sendBack(item) {
+    const amount = Number(window.prompt(`Amount to send back to ${item.person}:`, item.amount));
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    setTransactions((list) => [{ id: crypto.randomUUID(), title: `Sent to ${item.person}`, amount, type: "expense", category: "Others", date: today, description: `Money sent back · ${item.note}` }, ...list]);
+  }
   const income = transactions
     .filter((t) => t.type === "income")
     .reduce((a, t) => a + t.amount, 0);
@@ -493,6 +525,7 @@ function Dashboard({ openForm }) {
               .slice(0, 5)}
           />
         </Card>
+        <SendMoneySection onSendBack={sendBack} />
       </div>
     </>
   );

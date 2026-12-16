@@ -1,15 +1,19 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useMemo, useState } from "react";
+import Image from "next/image";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
 import {
   useExpenses,
   money,
   expenseCategories,
   incomeCategories,
-  sample,
 } from "../context/ExpenseContext";
+import { useAuth } from "../context/AuthContext";
+import ExchangeRates from "./ExchangeRates";
+import ChatWidget from "./ChatWidget";
 
 const nav = [
   ["/", "Overview", "⌂"],
@@ -346,8 +350,73 @@ function MonthlyBars({ rows, currency }) {
     </div>
   );
 }
+const moneyActivity = [
+  { id: "p1", person: "Maya Patel", direction: "received", amount: 850, date: "Today", note: "Lunch yesterday" },
+  { id: "p2", person: "Rohan Mehta", direction: "sent", amount: 420, date: "Yesterday", note: "Movie tickets" },
+  { id: "p3", person: "Ananya Shah", direction: "received", amount: 1200, date: "Nov 18", note: "Shared cab" },
+];
+function MessageModal({ person, onClose }) {
+  const [message, setMessage] = useState("");
+  const [sent, setSent] = useState(false);
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="mb-4 flex items-center justify-between"><h2 className="text-xl font-bold">Text {person}</h2><button onClick={onClose} className="text-2xl text-slate-400" aria-label="Close">×</button></div>
+        {sent ? <p className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-700">Message saved in this demo. Connect a messaging service to deliver texts.</p> : <><label className="text-sm font-medium text-slate-600">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} className="mt-2 w-full rounded-xl border border-slate-200 p-3" placeholder={`Write a message to ${person}…`} /></label><div className="mt-5 flex justify-end gap-2"><Button secondary onClick={onClose}>Cancel</Button><Button onClick={() => message.trim() && setSent(true)}>Send text</Button></div></>}
+      </div>
+    </div>
+  );
+}
+function SendMoneyModal({ person, onClose, onSend }) {
+  const { currency } = useExpenses();
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState("");
+  function submit(e) {
+    e.preventDefault();
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) {
+      setError("Enter an amount greater than zero.");
+      return;
+    }
+    onSend(person, value);
+    onClose();
+  }
+  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <form onSubmit={submit} className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+      <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-bold">Send money</h2><p className="mt-1 text-sm text-slate-500">To {person.person}</p></div><button type="button" onClick={onClose} className="text-2xl text-slate-400" aria-label="Close">×</button></div>
+      <label className="text-sm font-medium text-slate-600">Amount ({currency})<input autoFocus type="number" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-lg outline-none focus:border-indigo-400" placeholder="0" /></label>
+      {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
+      <div className="mt-5 flex justify-end gap-2"><Button secondary onClick={onClose}>Cancel</Button><Button type="submit">Send money</Button></div>
+    </form>
+  </div>;
+}
+function SendMoneySection({ onRequestSend, transactions }) {
+  const { currency } = useExpenses();
+  const [messaging, setMessaging] = useState(null);
+  const sentActivity = transactions
+    .filter((transaction) => transaction.description?.startsWith("Money sent to "))
+    .map((transaction) => ({
+      id: transaction.id,
+      person: transaction.description.slice("Money sent to ".length).split(" · ")[0],
+      direction: "sent",
+      amount: transaction.amount,
+      date: transaction.date,
+      note: transaction.description.split(" · ").slice(1).join(" · ") || "Money transfer",
+    }));
+  const activity = [...sentActivity, ...moneyActivity];
+  return <>
+    <Card className="xl:col-span-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold text-slate-900">Send money</h2><p className="mt-1 text-xs text-slate-400">Recent money sent and received</p></div><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">Recent activity</span></div>
+      <div className="divide-y divide-slate-100">{activity.map((item) => <div key={item.id} className="flex flex-wrap items-center gap-3 py-3"><span className={`grid h-10 w-10 place-items-center rounded-full text-sm font-bold ${item.direction === "received" ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700"}`}>{item.person.split(" ").map((part) => part[0]).join("")}</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-slate-800">{item.person} <span className="font-normal text-slate-400">{item.direction === "received" ? "sent you money" : "you sent money"}</span></p><p className="text-xs text-slate-400">{item.note} · {item.date}</p></div><span className={`text-sm font-bold ${item.direction === "received" ? "text-emerald-600" : "text-slate-700"}`}>{item.direction === "received" ? "+" : "−"}{money(item.amount, currency)}</span><div className="flex gap-2"><button type="button" onClick={() => onRequestSend(item)} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{item.direction === "received" ? "Send back" : "Send again"}</button><button type="button" onClick={() => setMessaging(item.person)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Text</button></div></div>)}</div>
+    </Card>{messaging && <MessageModal person={messaging} onClose={() => setMessaging(null)} />}
+  </>;
+}
 function Dashboard({ openForm }) {
-  const { transactions, budgets, currency, opening } = useExpenses();
+  const { transactions, budgets, currency, opening, setTransactions } = useExpenses();
+  const [sendingTo, setSendingTo] = useState(null);
+  function sendMoney(item, amount) {
+    setTransactions((list) => [{ id: crypto.randomUUID(), title: `Sent to ${item.person}`, amount, type: "expense", category: "Others", date: today, description: `Money sent to ${item.person} · ${item.note}` }, ...list]);
+  }
   const income = transactions
     .filter((t) => t.type === "income")
     .reduce((a, t) => a + t.amount, 0);
@@ -405,6 +474,7 @@ function Dashboard({ openForm }) {
           </Card>
         ))}
       </div>
+      <div className="mb-5"><ExchangeRates balance={balance} /></div>
       <div className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
         <Card>
           <div className="mb-5 flex items-center justify-between">
@@ -493,7 +563,9 @@ function Dashboard({ openForm }) {
               .slice(0, 5)}
           />
         </Card>
+        <SendMoneySection onRequestSend={setSendingTo} transactions={transactions} />
       </div>
+      {sendingTo && <SendMoneyModal person={sendingTo} onClose={() => setSendingTo(null)} onSend={sendMoney} />}
     </>
   );
 }
@@ -840,19 +912,17 @@ function AnalyticsPage() {
   );
 }
 function SettingsPage() {
+  const { restoreSampleData, opening } = useExpenses();
   const {
-    opening,
     setOpening,
     currency,
     setCurrency,
-    transactions,
     setTransactions,
-    budgets,
-    setBudgets,
   } = useExpenses();
   return (
     <>
       <Title eyebrow="Make SpendWise yours" title="Settings" />
+      <div className="mb-5"><ExchangeRates balance={opening} /></div>
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <h2 className="font-bold">Account preferences</h2>
@@ -886,28 +956,12 @@ function SettingsPage() {
         <Card>
           <h2 className="font-bold">Data & privacy</h2>
           <p className="mb-5 mt-1 text-sm leading-6 text-slate-400">
-            Your data lives only in this browser session. It resets when the
-            page is refreshed.
+            Your data syncs to your private Firebase account. Restoring sample data replaces this account’s transactions and budgets.
           </p>
           <div className="flex flex-col gap-3">
             <Button
               secondary
-              onClick={() => {
-                setTransactions(sample);
-                setBudgets({
-                  total: 8000,
-                  Food: 2200,
-                  Transportation: 1200,
-                  Education: 1800,
-                  Shopping: 1000,
-                  Entertainment: 900,
-                  Healthcare: 700,
-                  Bills: 700,
-                  Others: 500,
-                });
-                setOpening(10000);
-                setCurrency("INR");
-              }}
+              onClick={restoreSampleData}
             >
               ↻ Restore sample data
             </Button>
@@ -925,19 +979,81 @@ function SettingsPage() {
         <Card className="lg:col-span-2">
           <h2 className="font-bold">About SpendWise</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            A lightweight student budgeting companion built with Next.js and
-            React. Transactions and budgets use temporary in-memory state; there
-            is no account, database, or external service.
+            A student budgeting companion built with Next.js, Firebase Authentication, Realtime Database and Gemini.
           </p>
         </Card>
       </div>
     </>
   );
 }
+function AccountPage() {
+  const { profile, setProfile, bankAccounts, setBankAccounts } = useExpenses();
+  const [bank, setBank] = useState({ name: "", holder: profile.name, lastFour: "" });
+  const [error, setError] = useState("");
+  const [qrCode, setQrCode] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (!profile.upiId.trim()) return () => { cancelled = true; };
+    const payload = `upi://pay?pa=${encodeURIComponent(profile.upiId)}&pn=${encodeURIComponent(profile.name)}&cu=INR`;
+    QRCode.toDataURL(payload, { width: 220, margin: 2 })
+      .then((dataUrl) => { if (!cancelled) setQrCode({ payload, dataUrl }); })
+      .catch(() => { if (!cancelled) setQrCode(null); });
+    return () => { cancelled = true; };
+  }, [profile.name, profile.upiId]);
+  function addBank(e) {
+    e.preventDefault();
+    if (!bank.name.trim() || !bank.holder.trim() || !/^\d{4}$/.test(bank.lastFour)) {
+      setError("Enter the bank name, account holder and last four account digits.");
+      return;
+    }
+    setBankAccounts((accounts) => [...accounts, { ...bank, id: crypto.randomUUID() }]);
+    setBank({ name: "", holder: profile.name, lastFour: "" });
+    setError("");
+  }
+  const initials = profile.name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+  return <>
+    <Title eyebrow="Your profile & payment methods" title="Account details">
+      <Link href="/settings" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700">Manage preferences</Link>
+    </Title>
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <div className="mb-5 flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-full bg-indigo-100 font-bold text-indigo-700">{initials || "U"}</span><div><h2 className="font-bold">Personal details</h2><p className="text-sm text-slate-400">Update how your account appears</p></div></div>
+        <label className="mb-4 block text-sm font-medium text-slate-600">Full name<input value={profile.name} onChange={(e) => setProfile((old) => ({ ...old, name: e.target.value }))} className="mt-2 block w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label>
+        <label className="mb-4 block text-sm font-medium text-slate-600">UPI ID<input value={profile.upiId} onChange={(e) => setProfile((old) => ({ ...old, upiId: e.target.value }))} className="mt-2 block w-full rounded-xl border border-slate-200 px-3 py-2.5" placeholder="name@bank" /></label>
+        <label className="block text-sm font-medium text-slate-600">Phone number<input type="tel" value={profile.phone} onChange={(e) => setProfile((old) => ({ ...old, phone: e.target.value }))} className="mt-2 block w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label>
+      </Card>
+      <Card>
+        <div className="mb-4"><h2 className="font-bold">Your UPI QR code</h2><p className="mt-1 text-sm text-slate-400">Share your UPI ID to receive money</p></div>
+        <div className="mx-auto grid max-w-64 place-items-center rounded-2xl border border-slate-100 bg-slate-50 p-6 text-center">
+          {qrCode?.payload === `upi://pay?pa=${encodeURIComponent(profile.upiId)}&pn=${encodeURIComponent(profile.name)}&cu=INR` ? <Image src={qrCode.dataUrl} alt={`UPI payment QR code for ${profile.upiId}`} width={220} height={220} unoptimized className="h-40 w-40 rounded-xl border border-slate-200 bg-white p-2" /> : <div className="grid h-40 w-40 place-items-center rounded-xl border border-slate-200 bg-white text-center text-sm text-slate-400">{profile.upiId.trim() ? "Generating your QR code…" : "Enter a UPI ID to generate your QR code"}</div>}
+          <p className="mt-3 break-all text-sm font-semibold text-slate-800">{profile.upiId || "Add your UPI ID"}</p>
+          <p className="mt-1 text-xs text-slate-400">Scan with a UPI app to pay this ID</p>
+        </div>
+      </Card>
+      <Card className="lg:col-span-2">
+        <div className="mb-5"><h2 className="font-bold">Bank accounts</h2><p className="mt-1 text-sm text-slate-400">Manage the accounts linked to your profile</p></div>
+        <div className="mb-6 grid gap-3 sm:grid-cols-2">{bankAccounts.map((account) => <div key={account.id} className="flex items-center gap-3 rounded-xl border border-slate-100 p-4"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600">▤</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{account.bank}</p><p className="text-xs text-slate-400">{account.holder} · •••• {account.lastFour}</p></div><button type="button" aria-label={`Remove ${account.bank} account`} onClick={() => setBankAccounts((accounts) => accounts.filter((item) => item.id !== account.id))} className="rounded-lg px-2 py-1 text-sm font-semibold text-rose-600 hover:bg-rose-50">Remove</button></div>)}{bankAccounts.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-400">No bank accounts added yet.</p>}</div>
+        <form onSubmit={addBank} className="grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-4 sm:items-end"><label className="text-sm font-medium text-slate-600">Bank name<input value={bank.name} onChange={(e) => setBank((old) => ({ ...old, name: e.target.value }))} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5" placeholder="e.g. HDFC Bank" /></label><label className="text-sm font-medium text-slate-600">Account holder<input value={bank.holder} onChange={(e) => setBank((old) => ({ ...old, holder: e.target.value }))} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label><label className="text-sm font-medium text-slate-600">Last 4 digits<input inputMode="numeric" maxLength={4} value={bank.lastFour} onChange={(e) => setBank((old) => ({ ...old, lastFour: e.target.value.replace(/\D/g, "").slice(0, 4) }))} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5" placeholder="1234" /></label><Button type="submit">＋ Add bank account</Button></form>
+        {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
+      </Card>
+    </div>
+  </>;
+}
 export default function Workspace() {
   const path = usePathname();
+  const router = useRouter();
+  const { user, loading: authLoading, logout, configMessage } = useAuth();
   const [modal, setModal] = useState(false);
-  const { transactions } = useExpenses();
+  const { transactions, profile, dataLoading, databaseError } = useExpenses();
+  useEffect(() => {
+    if (!authLoading && !user) router.replace("/login");
+  }, [authLoading, user, router]);
+  if (authLoading || (user && dataLoading)) {
+    return <main className="grid min-h-screen place-items-center bg-[#f7f8fc] text-sm text-slate-500">Loading your SpendWise account…</main>;
+  }
+  if (!user) {
+    return <main className="grid min-h-screen place-items-center bg-[#f7f8fc] p-4"><section className="w-full max-w-md rounded-3xl border border-slate-100 bg-white p-7 text-center shadow-sm"><span className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-indigo-600 text-lg font-bold text-white">S</span><h1 className="text-xl font-bold text-slate-900">Sign in to open SpendWise</h1><p className="mt-2 text-sm text-slate-500">Your transactions and budgets are available after you sign in.</p>{configMessage && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-left text-sm leading-5 text-amber-800">{configMessage}</p>}<Link href="/login" className="mt-5 inline-flex rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700">Go to sign in</Link></section></main>;
+  }
   const count = transactions.length;
   const titles = {
     "/": "Overview",
@@ -945,6 +1061,7 @@ export default function Workspace() {
     "/budgets": "Budgets",
     "/analytics": "Analytics",
     "/settings": "Settings",
+    "/account": "Account",
   };
   return (
     <div className="min-h-screen bg-[#f7f8fc] text-slate-800">
@@ -1002,13 +1119,12 @@ export default function Workspace() {
             {titles[path] || "SpendWise"}
           </p>
           <div className="ml-auto flex items-center gap-3">
-            <span className="hidden text-right sm:block">
-              <b className="block text-sm">Alex Morgan</b>
-              <small className="text-xs text-slate-400">Student account</small>
-            </span>
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700">
-              AM
-            </span>
+            <ChatWidget />
+            <Link href="/account" className="flex items-center gap-3 rounded-xl p-1.5 text-left hover:bg-slate-50" aria-label="Open account details">
+              <span className="hidden text-right sm:block"><b className="block text-sm">{profile.name}</b><small className="text-xs text-slate-400">Student account</small></span>
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700">{profile.name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "U"}</span>
+            </Link>
+            <button type="button" onClick={() => logout()} className="rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100">Sign out</button>
           </div>
         </header>
         <nav className="flex gap-1 overflow-x-auto border-b border-slate-100 bg-white px-3 py-2 lg:hidden">
@@ -1023,6 +1139,7 @@ export default function Workspace() {
           ))}
         </nav>
         <main className="mx-auto max-w-7xl p-4 sm:p-8">
+          {databaseError && <div role="alert" className="mb-5 rounded-xl border border-rose-100 bg-rose-50 p-3 text-sm text-rose-700">{databaseError}</div>}
           {path === "/transactions" ? (
             <TransactionsPage openForm={() => setModal(true)} />
           ) : path === "/budgets" ? (
@@ -1031,6 +1148,8 @@ export default function Workspace() {
             <AnalyticsPage />
           ) : path === "/settings" ? (
             <SettingsPage />
+          ) : path === "/account" ? (
+            <AccountPage />
           ) : (
             <Dashboard openForm={() => setModal(true)} />
           )}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import {
@@ -10,8 +10,10 @@ import {
   money,
   expenseCategories,
   incomeCategories,
-  sample,
 } from "../context/ExpenseContext";
+import { useAuth } from "../context/AuthContext";
+import ExchangeRates from "./ExchangeRates";
+import ChatWidget from "./ChatWidget";
 
 const nav = [
   ["/", "Overview", "⌂"],
@@ -472,6 +474,7 @@ function Dashboard({ openForm }) {
           </Card>
         ))}
       </div>
+      <div className="mb-5"><ExchangeRates balance={balance} /></div>
       <div className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
         <Card>
           <div className="mb-5 flex items-center justify-between">
@@ -909,19 +912,17 @@ function AnalyticsPage() {
   );
 }
 function SettingsPage() {
+  const { restoreSampleData, opening } = useExpenses();
   const {
-    opening,
     setOpening,
     currency,
     setCurrency,
-    transactions,
     setTransactions,
-    budgets,
-    setBudgets,
   } = useExpenses();
   return (
     <>
       <Title eyebrow="Make SpendWise yours" title="Settings" />
+      <div className="mb-5"><ExchangeRates balance={opening} /></div>
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <h2 className="font-bold">Account preferences</h2>
@@ -955,28 +956,12 @@ function SettingsPage() {
         <Card>
           <h2 className="font-bold">Data & privacy</h2>
           <p className="mb-5 mt-1 text-sm leading-6 text-slate-400">
-            Your data lives only in this browser session. It resets when the
-            page is refreshed.
+            Your data syncs to your private Firebase account. Restoring sample data replaces this account’s transactions and budgets.
           </p>
           <div className="flex flex-col gap-3">
             <Button
               secondary
-              onClick={() => {
-                setTransactions(sample);
-                setBudgets({
-                  total: 8000,
-                  Food: 2200,
-                  Transportation: 1200,
-                  Education: 1800,
-                  Shopping: 1000,
-                  Entertainment: 900,
-                  Healthcare: 700,
-                  Bills: 700,
-                  Others: 500,
-                });
-                setOpening(10000);
-                setCurrency("INR");
-              }}
+              onClick={restoreSampleData}
             >
               ↻ Restore sample data
             </Button>
@@ -994,9 +979,7 @@ function SettingsPage() {
         <Card className="lg:col-span-2">
           <h2 className="font-bold">About SpendWise</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            A lightweight student budgeting companion built with Next.js and
-            React. Transactions and budgets use temporary in-memory state; there
-            is no account, database, or external service.
+            A student budgeting companion built with Next.js, Firebase Authentication, Realtime Database and Gemini.
           </p>
         </Card>
       </div>
@@ -1058,8 +1041,16 @@ function AccountPage() {
 }
 export default function Workspace() {
   const path = usePathname();
+  const router = useRouter();
+  const { user, loading: authLoading, logout } = useAuth();
   const [modal, setModal] = useState(false);
-  const { transactions, profile } = useExpenses();
+  const { transactions, profile, dataLoading, databaseError } = useExpenses();
+  useEffect(() => {
+    if (!authLoading && !user) router.replace("/login");
+  }, [authLoading, user, router]);
+  if (authLoading || !user || dataLoading) {
+    return <main className="grid min-h-screen place-items-center bg-[#f7f8fc] text-sm text-slate-500">Loading your SpendWise account…</main>;
+  }
   const count = transactions.length;
   const titles = {
     "/": "Overview",
@@ -1125,10 +1116,12 @@ export default function Workspace() {
             {titles[path] || "SpendWise"}
           </p>
           <div className="ml-auto flex items-center gap-3">
+            <ChatWidget />
             <Link href="/account" className="flex items-center gap-3 rounded-xl p-1.5 text-left hover:bg-slate-50" aria-label="Open account details">
               <span className="hidden text-right sm:block"><b className="block text-sm">{profile.name}</b><small className="text-xs text-slate-400">Student account</small></span>
               <span className="grid h-9 w-9 place-items-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700">{profile.name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "U"}</span>
             </Link>
+            <button type="button" onClick={() => logout()} className="rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100">Sign out</button>
           </div>
         </header>
         <nav className="flex gap-1 overflow-x-auto border-b border-slate-100 bg-white px-3 py-2 lg:hidden">
@@ -1143,6 +1136,7 @@ export default function Workspace() {
           ))}
         </nav>
         <main className="mx-auto max-w-7xl p-4 sm:p-8">
+          {databaseError && <div role="alert" className="mb-5 rounded-xl border border-rose-100 bg-rose-50 p-3 text-sm text-rose-700">{databaseError}</div>}
           {path === "/transactions" ? (
             <TransactionsPage openForm={() => setModal(true)} />
           ) : path === "/budgets" ? (

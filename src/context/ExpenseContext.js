@@ -1,6 +1,9 @@
 ﻿"use client";
 
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { onValue, ref, set } from "firebase/database";
+import { useAuth } from "./AuthContext";
+import { database } from "../lib/firebase";
 
 const Context = createContext(null);
 export const sample = [
@@ -130,9 +133,7 @@ export const incomeCategories = [
   "Gifts",
   "Others",
 ];
-export function ExpenseProvider({ children }) {
-  const [transactions, setTransactions] = useState(sample);
-  const [budgets, setBudgets] = useState({
+const defaultBudgets = {
     total: 8000,
     Food: 2200,
     Transportation: 1200,
@@ -142,28 +143,120 @@ export function ExpenseProvider({ children }) {
     Healthcare: 700,
     Bills: 700,
     Others: 500,
-  });
-  const [opening, setOpening] = useState(10000);
-  const [currency, setCurrency] = useState("INR");
-  const [profile, setProfile] = useState({ name: "Alex Morgan", upiId: "alex@upi", phone: "+91 98765 43210" });
-  const [bankAccounts, setBankAccounts] = useState([{ id: "bank-1", bank: "State Bank of India", holder: "Alex Morgan", lastFour: "4821" }]);
-  const value = useMemo(
-    () => ({
-      transactions,
-      setTransactions,
-      budgets,
-      setBudgets,
-      opening,
-      setOpening,
-      currency,
-      setCurrency,
-      profile,
-      setProfile,
-      bankAccounts,
-      setBankAccounts,
-    }),
-    [transactions, budgets, opening, currency, profile, bankAccounts],
-  );
+};
+const defaultData = {
+  transactions: sample,
+  budgets: defaultBudgets,
+  settings: {
+    opening: 10000,
+    currency: "INR",
+    profile: { name: "Alex Morgan", upiId: "alex@upi", phone: "+91 98765 43210" },
+    bankAccounts: [{ id: "bank-1", bank: "State Bank of India", holder: "Alex Morgan", lastFour: "4821" }],
+  },
+};
+const asArray = (value, fallback) => {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === "object") return Object.values(value);
+  return fallback;
+};
+function normalizeUserData(value) {
+  return {
+    transactions: asArray(value.transactions, sample),
+    budgets: { ...defaultBudgets, ...(value.budgets || {}) },
+    settings: { ...defaultData.settings, ...(value.settings || {}) },
+  };
+}
+
+export function ExpenseProvider({ children }) {
+  const { user } = useAuth();
+  const uid = user?.uid;
+  const [data, setData] = useState(defaultData);
+  const dataRef = useRef(data);
+  const [loadedUid, setLoadedUid] = useState(null);
+  const [errorState, setErrorState] = useState(null);
+  const dataLoading = Boolean(uid && loadedUid !== uid);
+  const databaseError = errorState && errorState.uid === uid ? errorState.message : "";
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  useEffect(() => {
+    let active = true;
+    if (!uid) {
+      dataRef.current = defaultData;
+      return () => { active = false; };
+    }
+    if (!database) {
+      return () => { active = false; };
+    }
+
+    const userRef = ref(database, `users/${uid}`);
+    const unsubscribe = onValue(userRef, (snapshot) => {
+      if (!active) return;
+      if (!snapshot.exists()) {
+        set(userRef, defaultData).catch((error) => {
+          if (active) setErrorState({ uid, message: `Could not create your account data: ${error.message}` });
+        });
+        dataRef.current = defaultData;
+        setData(defaultData);
+      } else {
+        const loaded = normalizeUserData(snapshot.val());
+        dataRef.current = loaded;
+        setData(loaded);
+      }
+      setErrorState(null);
+      setLoadedUid(uid);
+    }, (error) => {
+      if (!active) return;
+      dataRef.current = defaultData;
+      setData(defaultData);
+      setErrorState({ uid, message: `Could not load your data: ${error.message}` });
+      setLoadedUid(uid);
+    });
+    return () => { active = false; unsubscribe(); };
+  }, [uid]);
+
+  const updateField = useCallback((field, nextValue) => {
+    const currentUid = user?.uid;
+    const current = dataRef.current;
+    const next = typeof nextValue === "function" ? nextValue(current[field]) : nextValue;
+    const updated = { ...current, [field]: next };
+    dataRef.current = updated;
+    setData(updated);
+    if (currentUid && database && !dataLoading) {
+      const path = field === "settings" ? `users/${currentUid}/settings` : `users/${currentUid}/${field}`;
+      set(ref(database, path), next).catch((error) => setErrorState({ uid: currentUid, message: `Could not save your changes: ${error.message}` }));
+    }
+  }, [user?.uid, dataLoading]);
+
+  const updateSettings = useCallback((key, nextValue) => {
+    updateField("settings", (settings) => ({
+      ...settings,
+      [key]: typeof nextValue === "function" ? nextValue(settings[key]) : nextValue,
+    }));
+  }, [updateField]);
+  const value = useMemo(() => ({
+    transactions: data.transactions,
+    setTransactions: (next) => updateField("transactions", next),
+    budgets: data.budgets,
+    setBudgets: (next) => updateField("budgets", next),
+    opening: data.settings.opening,
+    setOpening: (next) => updateSettings("opening", next),
+    currency: data.settings.currency,
+    setCurrency: (next) => updateSettings("currency", next),
+    profile: data.settings.profile,
+    setProfile: (next) => updateSettings("profile", next),
+    bankAccounts: asArray(data.settings.bankAccounts, []),
+    setBankAccounts: (next) => updateSettings("bankAccounts", next),
+    dataLoading,
+    databaseError,
+    restoreSampleData: () => {
+      updateField("transactions", sample);
+      updateField("budgets", defaultBudgets);
+      updateField("settings", defaultData.settings);
+    },
+  }), [data, updateField, updateSettings, dataLoading, databaseError]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export function useExpenses() {

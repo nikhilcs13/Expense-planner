@@ -1,8 +1,10 @@
 ﻿"use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
 import {
   useExpenses,
   money,
@@ -1001,10 +1003,63 @@ function SettingsPage() {
     </>
   );
 }
+function AccountPage() {
+  const { profile, setProfile, bankAccounts, setBankAccounts } = useExpenses();
+  const [bank, setBank] = useState({ name: "", holder: profile.name, lastFour: "" });
+  const [error, setError] = useState("");
+  const [qrCode, setQrCode] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (!profile.upiId.trim()) return () => { cancelled = true; };
+    const payload = `upi://pay?pa=${encodeURIComponent(profile.upiId)}&pn=${encodeURIComponent(profile.name)}&cu=INR`;
+    QRCode.toDataURL(payload, { width: 220, margin: 2 })
+      .then((dataUrl) => { if (!cancelled) setQrCode({ payload, dataUrl }); })
+      .catch(() => { if (!cancelled) setQrCode(null); });
+    return () => { cancelled = true; };
+  }, [profile.name, profile.upiId]);
+  function addBank(e) {
+    e.preventDefault();
+    if (!bank.name.trim() || !bank.holder.trim() || !/^\d{4}$/.test(bank.lastFour)) {
+      setError("Enter the bank name, account holder and last four account digits.");
+      return;
+    }
+    setBankAccounts((accounts) => [...accounts, { ...bank, id: crypto.randomUUID() }]);
+    setBank({ name: "", holder: profile.name, lastFour: "" });
+    setError("");
+  }
+  const initials = profile.name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+  return <>
+    <Title eyebrow="Your profile & payment methods" title="Account details">
+      <Link href="/settings" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700">Manage preferences</Link>
+    </Title>
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card>
+        <div className="mb-5 flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-full bg-indigo-100 font-bold text-indigo-700">{initials || "U"}</span><div><h2 className="font-bold">Personal details</h2><p className="text-sm text-slate-400">Update how your account appears</p></div></div>
+        <label className="mb-4 block text-sm font-medium text-slate-600">Full name<input value={profile.name} onChange={(e) => setProfile((old) => ({ ...old, name: e.target.value }))} className="mt-2 block w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label>
+        <label className="mb-4 block text-sm font-medium text-slate-600">UPI ID<input value={profile.upiId} onChange={(e) => setProfile((old) => ({ ...old, upiId: e.target.value }))} className="mt-2 block w-full rounded-xl border border-slate-200 px-3 py-2.5" placeholder="name@bank" /></label>
+        <label className="block text-sm font-medium text-slate-600">Phone number<input type="tel" value={profile.phone} onChange={(e) => setProfile((old) => ({ ...old, phone: e.target.value }))} className="mt-2 block w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label>
+      </Card>
+      <Card>
+        <div className="mb-4"><h2 className="font-bold">Your UPI QR code</h2><p className="mt-1 text-sm text-slate-400">Share your UPI ID to receive money</p></div>
+        <div className="mx-auto grid max-w-64 place-items-center rounded-2xl border border-slate-100 bg-slate-50 p-6 text-center">
+          {qrCode?.payload === `upi://pay?pa=${encodeURIComponent(profile.upiId)}&pn=${encodeURIComponent(profile.name)}&cu=INR` ? <Image src={qrCode.dataUrl} alt={`UPI payment QR code for ${profile.upiId}`} width={220} height={220} unoptimized className="h-40 w-40 rounded-xl border border-slate-200 bg-white p-2" /> : <div className="grid h-40 w-40 place-items-center rounded-xl border border-slate-200 bg-white text-center text-sm text-slate-400">{profile.upiId.trim() ? "Generating your QR code…" : "Enter a UPI ID to generate your QR code"}</div>}
+          <p className="mt-3 break-all text-sm font-semibold text-slate-800">{profile.upiId || "Add your UPI ID"}</p>
+          <p className="mt-1 text-xs text-slate-400">Scan with a UPI app to pay this ID</p>
+        </div>
+      </Card>
+      <Card className="lg:col-span-2">
+        <div className="mb-5"><h2 className="font-bold">Bank accounts</h2><p className="mt-1 text-sm text-slate-400">Manage the accounts linked to your profile</p></div>
+        <div className="mb-6 grid gap-3 sm:grid-cols-2">{bankAccounts.map((account) => <div key={account.id} className="flex items-center gap-3 rounded-xl border border-slate-100 p-4"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600">▤</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{account.bank}</p><p className="text-xs text-slate-400">{account.holder} · •••• {account.lastFour}</p></div><button type="button" aria-label={`Remove ${account.bank} account`} onClick={() => setBankAccounts((accounts) => accounts.filter((item) => item.id !== account.id))} className="rounded-lg px-2 py-1 text-sm font-semibold text-rose-600 hover:bg-rose-50">Remove</button></div>)}{bankAccounts.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-400">No bank accounts added yet.</p>}</div>
+        <form onSubmit={addBank} className="grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-4 sm:items-end"><label className="text-sm font-medium text-slate-600">Bank name<input value={bank.name} onChange={(e) => setBank((old) => ({ ...old, name: e.target.value }))} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5" placeholder="e.g. HDFC Bank" /></label><label className="text-sm font-medium text-slate-600">Account holder<input value={bank.holder} onChange={(e) => setBank((old) => ({ ...old, holder: e.target.value }))} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label><label className="text-sm font-medium text-slate-600">Last 4 digits<input inputMode="numeric" maxLength={4} value={bank.lastFour} onChange={(e) => setBank((old) => ({ ...old, lastFour: e.target.value.replace(/\D/g, "").slice(0, 4) }))} className="mt-1 block w-full rounded-xl border border-slate-200 px-3 py-2.5" placeholder="1234" /></label><Button type="submit">＋ Add bank account</Button></form>
+        {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
+      </Card>
+    </div>
+  </>;
+}
 export default function Workspace() {
   const path = usePathname();
   const [modal, setModal] = useState(false);
-  const { transactions } = useExpenses();
+  const { transactions, profile } = useExpenses();
   const count = transactions.length;
   const titles = {
     "/": "Overview",
@@ -1012,6 +1067,7 @@ export default function Workspace() {
     "/budgets": "Budgets",
     "/analytics": "Analytics",
     "/settings": "Settings",
+    "/account": "Account",
   };
   return (
     <div className="min-h-screen bg-[#f7f8fc] text-slate-800">
@@ -1069,13 +1125,10 @@ export default function Workspace() {
             {titles[path] || "SpendWise"}
           </p>
           <div className="ml-auto flex items-center gap-3">
-            <span className="hidden text-right sm:block">
-              <b className="block text-sm">Alex Morgan</b>
-              <small className="text-xs text-slate-400">Student account</small>
-            </span>
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700">
-              AM
-            </span>
+            <Link href="/account" className="flex items-center gap-3 rounded-xl p-1.5 text-left hover:bg-slate-50" aria-label="Open account details">
+              <span className="hidden text-right sm:block"><b className="block text-sm">{profile.name}</b><small className="text-xs text-slate-400">Student account</small></span>
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700">{profile.name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "U"}</span>
+            </Link>
           </div>
         </header>
         <nav className="flex gap-1 overflow-x-auto border-b border-slate-100 bg-white px-3 py-2 lg:hidden">
@@ -1098,6 +1151,8 @@ export default function Workspace() {
             <AnalyticsPage />
           ) : path === "/settings" ? (
             <SettingsPage />
+          ) : path === "/account" ? (
+            <AccountPage />
           ) : (
             <Dashboard openForm={() => setModal(true)} />
           )}

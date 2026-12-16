@@ -145,6 +145,8 @@ export function ExpenseProvider({ children }) {
   });
   const [opening, setOpening] = useState(10000);
   const [currency, setCurrency] = useState("INR");
+  const [profile, setProfile] = useState({ name: "Alex Morgan", upiId: "alex@upi", phone: "+91 98765 43210" });
+  const [bankAccounts, setBankAccounts] = useState([{ id: "bank-1", bank: "State Bank of India", holder: "Alex Morgan", lastFour: "4821" }]);
   const value = useMemo(
     () => ({
       transactions,
@@ -155,8 +157,12 @@ export function ExpenseProvider({ children }) {
       setOpening,
       currency,
       setCurrency,
+      profile,
+      setProfile,
+      bankAccounts,
+      setBankAccounts,
     }),
-    [transactions, budgets, opening, currency],
+    [transactions, budgets, opening, currency, profile, bankAccounts],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

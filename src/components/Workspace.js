@@ -1042,14 +1042,17 @@ function AccountPage() {
 export default function Workspace() {
   const path = usePathname();
   const router = useRouter();
-  const { user, loading: authLoading, logout } = useAuth();
+  const { user, loading: authLoading, logout, configMessage } = useAuth();
   const [modal, setModal] = useState(false);
   const { transactions, profile, dataLoading, databaseError } = useExpenses();
   useEffect(() => {
     if (!authLoading && !user) router.replace("/login");
   }, [authLoading, user, router]);
-  if (authLoading || !user || dataLoading) {
+  if (authLoading || (user && dataLoading)) {
     return <main className="grid min-h-screen place-items-center bg-[#f7f8fc] text-sm text-slate-500">Loading your SpendWise account…</main>;
+  }
+  if (!user) {
+    return <main className="grid min-h-screen place-items-center bg-[#f7f8fc] p-4"><section className="w-full max-w-md rounded-3xl border border-slate-100 bg-white p-7 text-center shadow-sm"><span className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-indigo-600 text-lg font-bold text-white">S</span><h1 className="text-xl font-bold text-slate-900">Sign in to open SpendWise</h1><p className="mt-2 text-sm text-slate-500">Your transactions and budgets are available after you sign in.</p>{configMessage && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-left text-sm leading-5 text-amber-800">{configMessage}</p>}<Link href="/login" className="mt-5 inline-flex rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700">Go to sign in</Link></section></main>;
   }
   const count = transactions.length;
   const titles = {

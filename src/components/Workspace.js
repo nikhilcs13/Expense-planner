@@ -386,10 +386,9 @@ function SendMoneyModal({ person, onClose, onSend }) {
     </form>
   </div>;
 }
-function SendMoneySection({ onSendMoney, transactions }) {
+function SendMoneySection({ onRequestSend, transactions }) {
   const { currency } = useExpenses();
   const [messaging, setMessaging] = useState(null);
-  const [sendingTo, setSendingTo] = useState(null);
   const sentActivity = transactions
     .filter((transaction) => transaction.description?.startsWith("Money sent to "))
     .map((transaction) => ({
@@ -404,12 +403,13 @@ function SendMoneySection({ onSendMoney, transactions }) {
   return <>
     <Card className="xl:col-span-2">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold text-slate-900">Send money</h2><p className="mt-1 text-xs text-slate-400">Recent money sent and received</p></div><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">Recent activity</span></div>
-      <div className="divide-y divide-slate-100">{activity.map((item) => <div key={item.id} className="flex flex-wrap items-center gap-3 py-3"><span className={`grid h-10 w-10 place-items-center rounded-full text-sm font-bold ${item.direction === "received" ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700"}`}>{item.person.split(" ").map((part) => part[0]).join("")}</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-slate-800">{item.person} <span className="font-normal text-slate-400">{item.direction === "received" ? "sent you money" : "you sent money"}</span></p><p className="text-xs text-slate-400">{item.note} · {item.date}</p></div><span className={`text-sm font-bold ${item.direction === "received" ? "text-emerald-600" : "text-slate-700"}`}>{item.direction === "received" ? "+" : "−"}{money(item.amount, currency)}</span><div className="flex gap-2"><Button secondary onClick={() => setSendingTo(item)}>{item.direction === "received" ? "Send back" : "Send again"}</Button><button onClick={() => setMessaging(item.person)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Text</button></div></div>)}</div>
-    </Card>{sendingTo && <SendMoneyModal person={sendingTo} onClose={() => setSendingTo(null)} onSend={onSendMoney} />}{messaging && <MessageModal person={messaging} onClose={() => setMessaging(null)} />}
+      <div className="divide-y divide-slate-100">{activity.map((item) => <div key={item.id} className="flex flex-wrap items-center gap-3 py-3"><span className={`grid h-10 w-10 place-items-center rounded-full text-sm font-bold ${item.direction === "received" ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700"}`}>{item.person.split(" ").map((part) => part[0]).join("")}</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-slate-800">{item.person} <span className="font-normal text-slate-400">{item.direction === "received" ? "sent you money" : "you sent money"}</span></p><p className="text-xs text-slate-400">{item.note} · {item.date}</p></div><span className={`text-sm font-bold ${item.direction === "received" ? "text-emerald-600" : "text-slate-700"}`}>{item.direction === "received" ? "+" : "−"}{money(item.amount, currency)}</span><div className="flex gap-2"><button type="button" onClick={() => onRequestSend(item)} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{item.direction === "received" ? "Send back" : "Send again"}</button><button type="button" onClick={() => setMessaging(item.person)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Text</button></div></div>)}</div>
+    </Card>{messaging && <MessageModal person={messaging} onClose={() => setMessaging(null)} />}
   </>;
 }
 function Dashboard({ openForm }) {
   const { transactions, budgets, currency, opening, setTransactions } = useExpenses();
+  const [sendingTo, setSendingTo] = useState(null);
   function sendMoney(item, amount) {
     setTransactions((list) => [{ id: crypto.randomUUID(), title: `Sent to ${item.person}`, amount, type: "expense", category: "Others", date: today, description: `Money sent to ${item.person} · ${item.note}` }, ...list]);
   }
@@ -558,8 +558,9 @@ function Dashboard({ openForm }) {
               .slice(0, 5)}
           />
         </Card>
-        <SendMoneySection onSendMoney={sendMoney} transactions={transactions} />
+        <SendMoneySection onRequestSend={setSendingTo} transactions={transactions} />
       </div>
+      {sendingTo && <SendMoneyModal person={sendingTo} onClose={() => setSendingTo(null)} onSend={sendMoney} />}
     </>
   );
 }
